@@ -1,0 +1,8 @@
+# Who must review changes.
+# Security-sensitive areas require CODEOWNER review (docs/11 §1, docs/08 §10).
+*                          @Thirumoorthy369
+/supabase/                 @Thirumoorthy369
+/src/features/auth/        @Thirumoorthy369
+/app/(auth)/               @Thirumoorthy369
+/.github/                  @Thirumoorthy369
+/scripts/                  @Thirumoorthy369

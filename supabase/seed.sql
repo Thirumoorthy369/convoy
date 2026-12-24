@@ -1,0 +1,2 @@
+-- Local development seed. Synthetic data only (docs/07 §16): never real emails, locations or credentials.
+-- Test users are created by the integration harness (P1-34), not here.

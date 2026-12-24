@@ -1,0 +1,10 @@
+{
+  "tasks": {
+    "test": "deno test --allow-env --allow-net=127.0.0.1 --lock=deno.lock",
+    "lint": "deno lint",
+    "fmt": "deno fmt --check",
+    "lock": "deno cache --lock=deno.lock --lock-write _shared/*.ts"
+  },
+  "fmt": { "singleQuote": true, "lineWidth": 100 },
+  "lint": { "rules": { "tags": ["recommended"] } }
+}

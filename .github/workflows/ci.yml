@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Action versions are pinned to commit SHAs (supply chain, docs/08 M2). Dependabot (github-actions) bumps them.
+# Not wired yet (need accounts/secrets, tracked in PROGRESS.md): EAS preview build + MobSF (P5-28),
+# Maestro e2e on an emulator (P6-07), nightly k6 against staging (P6-01).
+jobs:
+  verify:
+    name: verify (typecheck, lint, format, tests, coverage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run contrast
+
+  security:
+    name: security (secrets, SAST, dependency audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install gitleaks (pinned, checksum verified)
+        run: |
+          V=8.30.1
+          curl -sSfL -o gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz"
+          curl -sSfL -o gl.sha "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_checksums.txt"
+          sha256sum --check --ignore-missing gl.sha
+          tar -xzf gl.tgz gitleaks
+          sudo mv gitleaks /usr/local/bin/
+      - run: gitleaks detect --no-banner --redact
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: pip install semgrep==1.182.1
+      - run: npm run scan:semgrep
+      - run: npm run audit:gate
+
+  db:
+    name: db (migrations + pgTAP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
+        with:
+          version: 2.121.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node scripts/setup-local-functions-env.cjs
+      - run: supabase start
+      - run: supabase db reset
+      - run: supabase test db
+      - run: npm run test:integration
+
+  functions:
+    name: functions (Deno lint, fmt, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - run: cd supabase/functions && deno lint && deno fmt --check
+      - run: cd supabase/functions && deno test --allow-env
