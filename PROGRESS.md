@@ -31,7 +31,7 @@ Status values: `TODO | IN_PROGRESS | DONE | BLOCKED-HUMAN | BLOCKED-TECH`. Phase
 | P0-H4 | Sentry org/projects + DSNs (ENV-SETUP §6) | 02§1 | — | BLOCKED-HUMAN | |
 | P0-H5 | Expo/EAS account + project id (ENV-SETUP §7) | 02§10 | — | BLOCKED-HUMAN | |
 | P0-H6 | Firebase project + FCM v1 key uploaded to Expo (ENV-SETUP §8) | 02§3.4 | P0-H5 | BLOCKED-HUMAN | |
-| P0-H8 | GitHub username/team for CODEOWNERS + create a (private) GitHub repo and add the remote so CI can actually run; the loop never pushes without your say-so | 11§1 | — | BLOCKED-HUMAN | |
+| P0-H8 | GitHub username/team for CODEOWNERS + create a (private) GitHub repo and add the remote so CI can actually run; the loop never pushes without your say-so | 11§1 | — | DONE | public repo github.com/Thirumoorthy369/convoy, CODEOWNERS set, CI run 51637195144: 4/4 jobs green (D-039). Branch protection stays in P5-27 |
 | P0-H7 | Decide real Android package id + domain (assetlinks, universal links) (ENV-SETUP §11) | D-010 | — | BLOCKED-HUMAN | |
 
 ### P1 — Landing, theme, legal, signup/login, email-OTP 2FA, route guard
