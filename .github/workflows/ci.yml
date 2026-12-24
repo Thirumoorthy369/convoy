@@ -44,10 +44,13 @@ jobs:
       - name: Install gitleaks (pinned, checksum verified)
         run: |
           V=8.30.1
-          curl -sSfL -o gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz"
-          curl -sSfL -o gl.sha "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_checksums.txt"
+          # Keep the release file name: the checksum list refers to it.
+          F="gitleaks_${V}_linux_x64.tar.gz"
+          B="https://github.com/gitleaks/gitleaks/releases/download/v${V}"
+          curl -sSfL -o "$F" "$B/$F"
+          curl -sSfL -o gl.sha "$B/gitleaks_${V}_checksums.txt"
           sha256sum --check --ignore-missing gl.sha
-          tar -xzf gl.tgz gitleaks
+          tar -xzf "$F" gitleaks
           sudo mv gitleaks /usr/local/bin/
       - run: gitleaks detect --no-banner --redact
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
