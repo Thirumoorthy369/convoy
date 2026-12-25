@@ -48,16 +48,15 @@ Never tested on a real phone: the photo picker, date picker, destination pin and
 
 Fix these, or accept them knowingly, before running this for real users.
 
+- CAPTCHA is built but **off until you add Cloudflare Turnstile keys**
+  ([ENV-SETUP.md](ENV-SETUP.md) section 5). Turn it on before real users.
 - Log-in timing and Supabase's own sign-in endpoint can reveal whether an email has an account.
-- There is no CAPTCHA on sign-up or log-in.
+  CAPTCHA makes that slower to exploit but does not remove it.
 - The lockout after wrong passwords works locally, but a hosted Supabase project runs it only on the
   Team or Enterprise plan (D-031 in [DECISIONS.md](DECISIONS.md)).
-- Someone who knows your email can still cancel a password-reset code with five wrong guesses.
+- Someone who knows your email can use up its five code requests an hour.
 - Someone who knows your password can sign you out everywhere.
-- A low-risk timing problem during password reset has not been reproduced or fixed.
 - Two high-severity dependency warnings are accepted for now (see D-013 in [DECISIONS.md](DECISIONS.md)).
-
-The privacy policy and terms in `docs/` are **drafts with placeholders**. A lawyer has not reviewed them.
 
 ## Run it on your computer
 

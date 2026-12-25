@@ -81,6 +81,31 @@ describe('function call failures', () => {
     expect(await api.signInWithPassword('a@b.co', 'x')).toEqual({ ok: false, code: 'NETWORK' });
   });
 
+  it('sends the CAPTCHA token where the server checks it, and tells its refusal apart', async () => {
+    mockAuth.signInWithPassword.mockResolvedValueOnce({
+      data: {},
+      error: { status: 400, code: 'captcha_failed' },
+    });
+    expect(await api.signInWithPassword('a@b.co', 'x', 'tok')).toEqual({
+      ok: false,
+      code: 'CAPTCHA_FAILED',
+    });
+    expect(mockAuth.signInWithPassword).toHaveBeenLastCalledWith({
+      email: 'a@b.co',
+      password: 'x',
+      options: { captchaToken: 'tok' },
+    });
+    const id = '33333333-3333-4333-8333-333333333333';
+    mockInvoke.mockResolvedValueOnce({ data: { ok: true, request_id: id }, error: null });
+    expect(await api.sendPublicCode('reset', 'a@b.co', 'tok')).toMatchObject({
+      data: { request_id: id },
+    });
+    expect(mockInvoke).toHaveBeenLastCalledWith('otp-send', {
+      body: { purpose: 'reset', email: 'a@b.co', captcha_token: 'tok' },
+    });
+    expect(errorText({ ok: false, code: 'CAPTCHA_FAILED' })).toMatch(/security check/);
+  });
+
   it('forgets a trusted-device token only when the server refuses it', async () => {
     await deviceToken.save('u1', 'tok');
     mockInvoke.mockResolvedValueOnce({ data: null, error: new Error('offline') });
@@ -95,6 +120,7 @@ describe('function call failures', () => {
   it('stops sign-up if the code is refused or the sign-in that follows fails', async () => {
     const input = {
       email: 'a@b.co',
+      requestId: '33333333-3333-4333-8333-333333333333',
       code: '1',
       password: 'p',
       displayName: 'n',
@@ -105,7 +131,8 @@ describe('function call failures', () => {
     expect(mockAuth.signInWithPassword).not.toHaveBeenCalled();
     mockInvoke.mockResolvedValueOnce({ data: { ok: true }, error: null });
     mockAuth.signInWithPassword.mockResolvedValueOnce({ data: {}, error: { status: 400 } });
-    expect((await api.completeSignup(input)).ok).toBe(false);
+    // the account exists by now, so the screen must send the rider to log in, not ask again
+    expect(await api.completeSignup(input)).toEqual({ ok: false, code: 'SIGNED_UP_LOG_IN' });
   });
 });
 

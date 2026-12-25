@@ -20,7 +20,7 @@
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | **SECRET** (user, password) | yes (server) | going online | §4 |
 | `APP_ANDROID_PACKAGE`, `APP_LINK_HOST` | not secret | yes (`app.config.ts`) | before the first store build | §11 |
 | `GOOGLE_MAPS_API_KEY` | restrict it | **no, not wired** | Play Store build | §8b |
-| `EXPO_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | public, **SECRET** | **no, CAPTCHA not built** | before real users | §5 |
+| `EXPO_PUBLIC_TURNSTILE_SITE_KEY`, `EXPO_PUBLIC_TURNSTILE_BASE_URL`, `TURNSTILE_SECRET` | public, public, **SECRET** | yes, off until set | before real users | §5 |
 | `EXPO_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN` | public-ish, **SECRET** | **no** | later | §6 |
 | FCM service-account JSON, `google-services.json` | **SECRET**, config | **no, push not built** | later | §8 |
 | `NOTIFY_WEBHOOK_SECRET` | **SECRET** | **no** | later | §3 |
@@ -113,7 +113,7 @@ npx supabase link --project-ref <your-project-ref>
 - **Email → Confirm email**: on. **Secure email change**: on. **Secure password change**: on. Without these a stolen password goes further.
 - **URL Configuration**: **Site URL** = your app link domain; **Redirect URLs** allowlist = only `convoy://...` and your HTTPS link domain. Nothing else.
 - **Rate Limits**: lower email/OTP/sign-in limits.
-- **Attack Protection / CAPTCHA**: **leave OFF for now.** The app does not send a CAPTCHA token yet, so turning it on would block every log-in (§5).
+- **Attack Protection / CAPTCHA**: turn on with provider **Turnstile** and the secret key, but only after the app has its site key (§5). On without the site key, every log-in is refused.
 - **SMTP Settings**: paste the SMTP details from §4 (so Supabase Auth's own emails use your provider too).
 - **Hooks → Custom Access Token**: select `public.custom_access_token_hook` after `db push`. Without it nobody gets past the code screen. Locally this is enabled by `supabase/config.toml` instead.
 - **Hooks → Password Verification Attempt**: select `public.password_verification_attempt` (account lockout). Supabase offers this hook on **Team and Enterprise** plans only; without it rely on rate limits and CAPTCHA (D-031).
@@ -186,13 +186,16 @@ Turn on 2-Step Verification on a dedicated Gmail account → Google Account → 
 
 ## 5. Cloudflare Turnstile (CAPTCHA)
 
-**Not built in the app yet** (it also needs an HTTPS domain for the challenge page). Getting the keys early is free; do not enable CAPTCHA in Supabase until the app supports it. Test keys that need no account (checked): site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`.
+The app and server support it; it is **off until you set the keys**. Without it, log-in and sign-up can be scripted. Test keys that need no account: site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (they accept everyone, so never use them for real users).
 
 1. https://dash.cloudflare.com → sign up (free) → left menu **Turnstile** → **Add widget**.
-2. Name `convoy-staging`; **Hostname Management**: add your domain(s) (for localhost testing add `localhost`); **Widget mode**: *Managed*.
-3. Create → you get a **Site Key** (public → `EXPO_PUBLIC_TURNSTILE_SITE_KEY`) and a **Secret Key** (SECRET).
-4. Keep both in your password manager until the app supports CAPTCHA.
-5. Mobile caveat: Turnstile renders in a web view or hosted page, which conflicts with the "no WebView" hardening rule. The loop will decide the approach (decision D-008) and ask you only if a hosted challenge page needs a domain.
+2. Name `convoy-staging`; **Widget mode**: *Managed*; **Hostname Management**: add the host name of `EXPO_PUBLIC_TURNSTILE_BASE_URL` (your domain, or `localhost` if you leave it unset) and your web app's host if you publish one.
+3. Create → you get a **Site Key** (public) and a **Secret Key** (SECRET).
+4. Turn all three on together:
+   - app `.env` / EAS: `EXPO_PUBLIC_TURNSTILE_SITE_KEY` (and optionally `EXPO_PUBLIC_TURNSTILE_BASE_URL=https://your-domain`), then rebuild the app;
+   - server: `npx supabase secrets set TURNSTILE_SECRET=...` (or in your `supabase/.env.<env>` file, §3);
+   - Supabase dashboard → **Authentication → Attack Protection** → enable, provider *Turnstile*, paste the secret.
+5. On a real phone, check log-in, sign-up, "Resend code" and password reset. The box is a small web view (D-040) and has not been tried on a device.
 
 ---
 

@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/Checkbox';
 import { PasswordStrength } from '@/components/PasswordStrength';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
+import { useCaptcha } from '@/features/captcha/useCaptcha';
 import { t } from '@/i18n';
 import { publicEnv } from '@/lib/env';
 import { passwordProblem, validateEmail, validateName } from '@/lib/validators';
@@ -47,20 +48,27 @@ export function SignupScreen() {
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
+  const captcha = useCaptcha();
 
   async function submit() {
     const found = check(name, email, password, confirm, agreed);
     setErrors(found);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length || !captcha.ready) return;
     const address = validateEmail(email)!;
     setBusy(true);
-    const result = await sendPublicCode('signup', address);
+    const result = await sendPublicCode('signup', address, captcha.token);
+    captcha.reset();
     setBusy(false);
     if (!result.ok) {
       setErrors({ form: errorText(result) });
       return;
     }
-    pendingSignup.set({ email: address, password, displayName: validateName(name)! });
+    pendingSignup.set({
+      email: address,
+      password,
+      displayName: validateName(name)!,
+      requestId: result.data.request_id,
+    });
     router.push('/verify');
   }
 
@@ -125,7 +133,13 @@ export function SignupScreen() {
         </View>
       </View>
       {errors.form ? <Banner kind="error" message={errors.form} /> : null}
-      <Button label={t('signup.submit')} loading={busy} onPress={submit} />
+      {captcha.widget}
+      <Button
+        label={t('signup.submit')}
+        loading={busy}
+        disabled={!captcha.ready}
+        onPress={submit}
+      />
       <View style={{ marginTop: 'auto', alignItems: 'center' }}>
         <AppText variant="small" muted>
           {t('signup.haveAccount')}

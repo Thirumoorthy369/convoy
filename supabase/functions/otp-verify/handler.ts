@@ -1,6 +1,6 @@
 // POST {purpose, code[, trust_device]}                                   signed-in caller
-// POST {purpose:'signup', email, code, password, display_name, consent}  no session
-// POST {purpose:'reset', email, code}                                    no session
+// POST {purpose:'signup', email, request_id, code, password, display_name, consent}  no session
+// POST {purpose:'reset', email, request_id, code}                                    no session
 import { z } from 'npm:zod@4.6.7';
 import { checkCode } from '../_shared/codes.ts';
 import { randomToken, sha256 } from '../_shared/otp.ts';
@@ -25,12 +25,18 @@ const Version = z.string().max(20);
 const SignupBody = z.strictObject({
   purpose: z.literal('signup'),
   email: Email,
+  request_id: z.uuid(),
   code: Code,
   password: z.string().max(200),
   display_name: z.string().trim().min(2).max(40).refine(isCleanText),
   consent: z.strictObject({ terms: Version, privacy: Version }),
 });
-const ResetBody = z.strictObject({ purpose: z.literal('reset'), email: Email, code: Code });
+const ResetBody = z.strictObject({
+  purpose: z.literal('reset'),
+  email: Email,
+  request_id: z.uuid(),
+  code: Code,
+});
 const CallerBody = z.strictObject({
   purpose: z.enum(['login', 'delete', 'export', 'email_change']),
   code: Code,
@@ -120,7 +126,13 @@ async function verifySignup(
   }
 
   const userId = await accountFor(store, body.email, false);
-  const result = await checkCode(deps, userId ?? crypto.randomUUID(), 'signup', body.code);
+  const result = await checkCode(
+    deps,
+    userId ?? crypto.randomUUID(),
+    'signup',
+    body.code,
+    body.request_id,
+  );
   if (!userId || !result.ok) return invalid();
 
   // The mailbox owner chooses the password now, so nobody can pre-set it for someone else.
@@ -156,7 +168,13 @@ async function verifyReset(
   if (limited) return limited;
 
   const userId = await accountFor(store, body.email, true);
-  const result = await checkCode(deps, userId ?? crypto.randomUUID(), 'reset', body.code);
+  const result = await checkCode(
+    deps,
+    userId ?? crypto.randomUUID(),
+    'reset',
+    body.code,
+    body.request_id,
+  );
   if (!userId || !result.ok) return invalid();
 
   const token = randomToken();

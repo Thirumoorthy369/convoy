@@ -18,19 +18,27 @@ export interface Store {
     purpose: string;
     codeHash: Uint8Array;
     ip: string | null;
+    /** Sign-up and reset: what the caller quotes back with the code. Kept across resends. */
+    requestId?: string;
   }): Promise<{ retryAfter: number; limited: boolean }>;
   /** Counts a guess atomically and returns the live challenge, or null when there is nothing to guess. */
   registerAttempt(
     userId: string,
     purpose: string,
+    /** Required for sign-up and reset codes: the id handed out when a code was first asked for. */
+    requestId?: string,
   ): Promise<{ id: string; codeHash: Uint8Array; attempts: number; maxAttempts: number } | null>;
   consume(challengeId: string): Promise<boolean>;
+  /** Spends every code still waiting for this user and purpose. */
+  retireCodes(userId: string, purpose: string): Promise<void>;
   lock(challengeId: string): Promise<void>;
   markSessionVerified(sessionId: string, userId: string): Promise<void>;
   findUserByEmail(email: string): Promise<{ id: string; confirmed: boolean } | null>;
   createUnconfirmedUser(email: string): Promise<void>;
   /** Grants and applies a password change; with confirm, also confirms the email address. */
   setPassword(userId: string, password: string, confirm: boolean): Promise<void>;
+  /** Changes the password of a confirmed account in one database transaction. */
+  resetPassword(userId: string, password: string): Promise<void>;
   passwordMatches(userId: string, password: string): Promise<boolean>;
   saveDisplayName(userId: string, name: string): Promise<void>;
   legalVersions(): Promise<{ terms: string; privacy: string }>;

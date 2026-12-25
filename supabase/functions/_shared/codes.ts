@@ -17,6 +17,7 @@ export async function issueCode(
   req: Request,
   user: { id: string; email: string },
   purpose: Purpose,
+  requestId?: string,
 ): Promise<Issued> {
   const { store, mailer, pepper } = deps;
   const id = crypto.randomUUID();
@@ -28,6 +29,7 @@ export async function issueCode(
     purpose,
     codeHash,
     ip: clientIp(req),
+    requestId,
   });
   if (created.retryAfter > 0) {
     if (created.limited) await store.audit(user.id, 'otp_rate_limited', { purpose });
@@ -62,10 +64,11 @@ export async function checkCode(
   userId: string,
   purpose: Purpose,
   code: string,
+  requestId?: string,
 ): Promise<CodeResult> {
   const { store, pepper } = deps;
   const nothing: CodeResult = { ok: false, attemptsLeft: null, locked: false };
-  const challenge = await store.registerAttempt(userId, purpose);
+  const challenge = await store.registerAttempt(userId, purpose, requestId);
   if (!challenge) {
     // One write here too, so a miss costs the same as a wrong code (no account hint by timing).
     await store.audit(null, 'otp_no_challenge', { purpose });
@@ -83,5 +86,7 @@ export async function checkCode(
     await store.audit(userId, 'otp_locked', { purpose });
     return { ok: false, attemptsLeft: 0, locked: true };
   }
-  return (await store.consume(challenge.id)) ? { ok: true } : nothing;
+  if (!(await store.consume(challenge.id))) return nothing;
+  if (requestId) await store.retireCodes(userId, purpose);
+  return { ok: true };
 }

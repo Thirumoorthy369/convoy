@@ -47,14 +47,19 @@ export function createStore(): Store {
           p_purpose: c.purpose,
           p_code_hash: toPgHex(c.codeHash),
           p_ip: c.ip,
+          p_request: c.requestId ?? null,
         }),
         'create_challenge',
       );
       return { retryAfter: rows[0].retry_after, limited: rows[0].limited };
     },
-    async registerAttempt(userId, purpose) {
+    async registerAttempt(userId, purpose, requestId) {
       const rows = must(
-        await db.rpc('otp_register_attempt', { p_user: userId, p_purpose: purpose }),
+        await db.rpc('otp_register_attempt', {
+          p_user: userId,
+          p_purpose: purpose,
+          p_request: requestId ?? null,
+        }),
         'register_attempt',
       );
       const row = rows[0];
@@ -69,6 +74,9 @@ export function createStore(): Store {
     },
     async consume(challengeId) {
       return must(await db.rpc('otp_consume', { p_id: challengeId }), 'consume') === true;
+    },
+    async retireCodes(userId, purpose) {
+      must(await db.rpc('otp_retire', { p_user: userId, p_purpose: purpose }), 'retire');
     },
     async lock(challengeId) {
       must(await db.rpc('otp_lock', { p_id: challengeId }), 'lock');
@@ -108,6 +116,12 @@ export function createStore(): Store {
         confirm ? { password, email_confirm: true } : { password },
       );
       if (error) throw new Error('db_set_password_failed');
+    },
+    async resetPassword(userId, password) {
+      must(
+        await db.rpc('apply_password_reset', { p_user: userId, p_password: password }),
+        'apply_reset',
+      );
     },
     async passwordMatches(userId, password) {
       return must(
