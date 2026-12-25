@@ -2,6 +2,7 @@
 export type ErrorCode =
   | 'AUTH_REQUIRED'
   | 'TWOFA_REQUIRED'
+  | 'CAPTCHA_FAILED'
   | 'OTP_INVALID'
   | 'OTP_LOCKED'
   | 'RATE_LIMITED'

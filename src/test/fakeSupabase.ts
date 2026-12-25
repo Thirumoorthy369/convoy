@@ -4,6 +4,7 @@ type Listener = (event: string, session: unknown) => void;
 
 export const PASSWORD = 'correct horse battery';
 export const CODE = '123456';
+export const REQUEST_ID = '33333333-3333-4333-8333-333333333333';
 
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
@@ -103,6 +104,9 @@ export function createFakeSupabase() {
     rpcErrorOnce: null as string | null,
     joinError: null as string | null,
     calls: [] as { name: string; body: Record<string, unknown> }[],
+    /** The auth server insists on a CAPTCHA token. */
+    captchaOn: false,
+    signInCaptcha: [] as (string | undefined)[],
   };
   const listeners = new Set<Listener>();
 
@@ -120,7 +124,9 @@ export function createFakeSupabase() {
   });
 
   const checkCode = (body: Record<string, unknown>) => {
-    if (body.code === CODE) return true;
+    // like the server: a public code only answers to the request that asked for it
+    const known = body.purpose === 'login' || body.request_id === REQUEST_ID;
+    if (body.code === CODE && known) return true;
     state.attemptsLeft -= 1;
     return false;
   };
@@ -199,7 +205,7 @@ export function createFakeSupabase() {
     'otp-send': () =>
       state.refuseSend
         ? failure({ code: 'RATE_LIMITED', retry_after: state.refuseSend })
-        : { data: { ok: true }, error: null },
+        : { data: { ok: true, request_id: REQUEST_ID }, error: null },
     'trusted-device': () => {
       state.verified = true;
       return { data: { ok: true }, error: null };
@@ -267,7 +273,19 @@ export function createFakeSupabase() {
         listeners.add(listener);
         return { data: { subscription: { unsubscribe: () => listeners.delete(listener) } } };
       },
-      signInWithPassword: ({ email, password }: { email: string; password: string }) => {
+      signInWithPassword: ({
+        email,
+        password,
+        options,
+      }: {
+        email: string;
+        password: string;
+        options?: { captchaToken?: string };
+      }) => {
+        state.signInCaptcha.push(options?.captchaToken);
+        if (state.captchaOn && !options?.captchaToken) {
+          return Promise.resolve({ data: {}, error: { status: 400, code: 'captcha_failed' } });
+        }
         if (email !== state.email || password !== state.password) {
           return Promise.resolve({ data: {}, error: { status: 400 } });
         }

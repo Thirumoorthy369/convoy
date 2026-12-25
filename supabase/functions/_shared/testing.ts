@@ -17,6 +17,7 @@ type Challenge = {
   id: string;
   userId: string;
   purpose: string;
+  requestId?: string;
   codeHash: Uint8Array;
   attempts: number;
   consumed: boolean;
@@ -55,6 +56,10 @@ export class FakeStore implements Store {
     const a = this.accounts.find((x) => x.id === userId)!;
     a.password = password;
     if (confirm) a.confirmed = true;
+    return Promise.resolve();
+  }
+  resetPassword(userId: string, password: string) {
+    this.accounts.find((x) => x.id === userId)!.password = password;
     return Promise.resolve();
   }
   passwordMatches(userId: string, password: string) {
@@ -117,18 +122,24 @@ export class FakeStore implements Store {
     this.hits.set(key, n);
     return Promise.resolve({ allowed: n <= limit, retryAfter: n <= limit ? 0 : windowSeconds });
   }
-  createChallenge(c: { id: string; userId: string; purpose: string; codeHash: Uint8Array }) {
+  createChallenge(
+    c: { id: string; userId: string; purpose: string; codeHash: Uint8Array; requestId?: string },
+  ) {
     if (this.cooldown) return Promise.resolve({ retryAfter: this.cooldown, limited: false });
     if (this.accountLimited) return Promise.resolve({ retryAfter: 1800, limited: true });
+    const isPublic = c.purpose === 'signup' || c.purpose === 'reset';
     for (const old of this.challenges) {
-      if (old.userId === c.userId && old.purpose === c.purpose) old.consumed = true;
+      if (old.userId !== c.userId || old.purpose !== c.purpose) continue;
+      if (!isPublic || old.requestId === c.requestId) old.consumed = true;
     }
     this.challenges.push({ ...c, attempts: 0, consumed: false, locked: false });
     return Promise.resolve({ retryAfter: 0, limited: false });
   }
-  registerAttempt(userId: string, purpose: string) {
+  registerAttempt(userId: string, purpose: string, requestId?: string) {
+    const isPublic = purpose === 'signup' || purpose === 'reset';
     const c = this.challenges.find((x) =>
-      x.userId === userId && x.purpose === purpose && !x.consumed && !x.locked && x.attempts < 5
+      x.userId === userId && x.purpose === purpose && !x.consumed && !x.locked && x.attempts < 5 &&
+      (!isPublic || x.requestId === requestId)
     );
     if (!c) return Promise.resolve(null);
     c.attempts++;
@@ -138,6 +149,12 @@ export class FakeStore implements Store {
       attempts: c.attempts,
       maxAttempts: 5,
     });
+  }
+  retireCodes(userId: string, purpose: string) {
+    for (const c of this.challenges) {
+      if (c.userId === userId && c.purpose === purpose) c.consumed = true;
+    }
+    return Promise.resolve();
   }
   consume(id: string) {
     const c = this.challenges.find((x) => x.id === id && !x.consumed && !x.locked);
@@ -193,6 +210,7 @@ export function setup(claims: Record<string, unknown> = {}) {
     mailer,
     pepper: PEPPER,
     breached: (_password: string) => Promise.resolve(false),
+    captcha: (_token: string | undefined, _ip: string | null) => Promise.resolve(true),
     defer: (work: Promise<unknown>) => void pending.push(work),
   };
   /** Waits for work queued after the response. */

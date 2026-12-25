@@ -6,7 +6,8 @@ const anon = { authorization: '' };
 
 async function send(t: ReturnType<typeof setup>, purpose: string, email: string) {
   const res = await handleOtpSend(t.post({ purpose, email }, anon), t.deps);
-  const text = await res.text();
+  // the request id is random for every caller, so it is compared by shape, not value
+  const text = (await res.text()).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<id>');
   await t.flush();
   return { status: res.status, text };
 }
@@ -28,7 +29,46 @@ Deno.test('AUTH-02 / 05: answers are identical for new, unconfirmed and register
     const res = await send(t, purpose, USER.email);
     answers.add(`${res.status} ${res.text}`);
   }
-  assertEquals([...answers], ['202 {"ok":true,"cooldown":60}']);
+  assertEquals([...answers], ['202 {"ok":true,"cooldown":60,"request_id":"<id>"}']);
+});
+
+Deno.test('every request gets its own id, and the emailed code belongs to it', async () => {
+  const t = setup();
+  t.store.addAccount(USER.email, true);
+  const res = await handleOtpSend(t.post({ purpose: 'reset', email: USER.email }, anon), t.deps);
+  const { request_id } = await res.json();
+  await t.flush();
+  assertEquals(t.store.challenges[0].requestId, request_id);
+  const other = await handleOtpSend(
+    t.post({ purpose: 'reset', email: 'other@test.invalid' }, anon),
+    t.deps,
+  );
+  assert((await other.json()).request_id !== request_id);
+});
+
+Deno.test('F-014: without a solved CAPTCHA nothing is looked up, sent or counted for the email', async () => {
+  const t = setup();
+  t.store.addAccount(USER.email, true);
+  const seen: unknown[] = [];
+  t.deps.captcha = (token, ip) => {
+    seen.push([token, ip]);
+    return Promise.resolve(token === 'solved');
+  };
+  for (const purpose of ['signup', 'reset']) {
+    const res = await send(t, purpose, USER.email);
+    assertEquals([res.status, JSON.parse(res.text).error.code], [400, 'CAPTCHA_FAILED']);
+  }
+  assertEquals([t.mailer.sent.length, t.store.challenges.length], [0, 0]);
+  assert(
+    [...t.store.hits.keys()].every((k) => k.startsWith('otp_send:ip:')),
+    'allowances untouched',
+  );
+  const ok = await handleOtpSend(
+    t.post({ purpose: 'reset', email: USER.email, captcha_token: 'solved' }, anon),
+    t.deps,
+  );
+  assertEquals(ok.status, 202);
+  assertEquals(seen.at(-1), ['solved', '203.0.113.9']);
 });
 
 Deno.test('the answer does not wait for the lookup or the email (AUTH-13)', async () => {

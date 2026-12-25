@@ -9,6 +9,11 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 // Native modules with no JavaScript fallback. Tests set permissions and positions per case.
+jest.mock('react-native-webview', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { WebView: (props: object) => React.createElement(View, { testID: 'webview', ...props }) };
+});
 jest.mock('react-native-maps', () => {
   const React = jest.requireActual<typeof import('react')>('react');
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');

@@ -13,6 +13,7 @@ import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { HeaderMap } from '@/features/demo/HeaderMap';
+import { useCaptcha } from '@/features/captcha/useCaptcha';
 import { t } from '@/i18n';
 import { publicEnv } from '@/lib/env';
 import { validateEmail } from '@/lib/validators';
@@ -30,6 +31,7 @@ export function LoginScreen() {
   // A courtesy pause after repeated failures; the server enforces the real limits.
   const [failures, setFailures] = useState(0);
   const [waitFor, startWait] = useCountdown(0);
+  const captcha = useCaptcha();
 
   async function submit() {
     const address = validateEmail(email);
@@ -37,11 +39,12 @@ export function LoginScreen() {
       setError(t('login.failed'));
       return;
     }
-    if (waitFor > 0) return;
+    if (waitFor > 0 || !captcha.ready) return;
     setBusy(true);
     setError(null);
     await runExclusive(async () => {
-      const result = await signInWithPassword(address, password);
+      const result = await signInWithPassword(address, password, captcha.token);
+      captcha.reset();
       if (result.ok) return void (await tryTrustedDevice(result.data.userId));
       setError(errorText(result));
       if (result.code !== 'INVALID_LOGIN') return;
@@ -62,6 +65,7 @@ export function LoginScreen() {
       {publicEnv ? null : <Banner kind="error" message={t('config.missing')} />}
       {locked ? <Banner kind="error" message={t('login.locked')} /> : null}
       {notice === 'changed' ? <Banner kind="info" message={t('login.passwordChanged')} /> : null}
+      {notice === 'created' ? <Banner kind="info" message={t('login.accountCreated')} /> : null}
       {error ? <Banner kind="error" message={error} /> : null}
       <TextField
         label={t('field.email')}
@@ -87,10 +91,11 @@ export function LoginScreen() {
         onPress={() => router.push('/forgot')}
       />
       {waitFor > 0 ? <Banner kind="info" message={t('login.slowDown')} /> : null}
+      {captcha.widget}
       <Button
         label={waitFor > 0 ? t('login.waitFor', { time: clock(waitFor) }) : t('login.submit')}
         loading={busy}
-        disabled={waitFor > 0}
+        disabled={waitFor > 0 || !captcha.ready}
         onPress={submit}
       />
       <Banner kind="info" message={t('login.codeNote')} />

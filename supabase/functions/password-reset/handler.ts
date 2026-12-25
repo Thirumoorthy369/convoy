@@ -49,7 +49,7 @@ export function handlePasswordReset(req: Request, deps: ResetDeps): Promise<Resp
 
     // Sign everyone out first, so no existing session can use the moment the change is allowed.
     await store.revokeAccess(account.id);
-    await store.setPassword(account.id, body.password, false);
+    await store.resetPassword(account.id, body.password);
     if (!(await store.passwordMatches(account.id, body.password))) {
       await store.audit(account.id, 'password_reset_failed');
       return errorResponse('INTERNAL', 'We could not change the password. Please try again.', 500);

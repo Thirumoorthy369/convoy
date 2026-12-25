@@ -30,6 +30,10 @@ export const en = {
   'error.rateLimited': 'Too many tries. Please wait {seconds} seconds.',
   'error.code': "That code isn't right or has expired.",
   'error.consent': 'Please accept the Terms and Privacy Policy.',
+  'error.captcha': "The security check didn't finish. Please try again.",
+  'captcha.label': 'Security check',
+  'captcha.waiting':
+    'Waiting for the security check. If it stays, check your connection and reopen this screen.',
 
   'landing.login': 'Log in',
   'landing.title': 'Never lose your group on the road',
@@ -87,6 +91,7 @@ export const en = {
   'login.createAccount': 'Create account',
   'login.locked': 'Too many wrong codes. Please log in again.',
   'login.passwordChanged': 'Password changed. Log in with your new password.',
+  'login.accountCreated': 'Your account is ready. Log in to continue.',
   'login.slowDown': 'Several tries failed. Wait a moment, or reset your password.',
   'login.waitFor': 'Try again in {time}',
 

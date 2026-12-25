@@ -80,6 +80,7 @@ describe('.env.example files', () => {
       'EXPO_PUBLIC_SENTRY_DSN',
       'EXPO_PUBLIC_SUPABASE_ANON_KEY',
       'EXPO_PUBLIC_SUPABASE_URL',
+      'EXPO_PUBLIC_TURNSTILE_BASE_URL',
       'EXPO_PUBLIC_TURNSTILE_SITE_KEY',
     ]);
     expect(Object.values(env).every((v) => v === '')).toBe(true);

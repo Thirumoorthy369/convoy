@@ -315,7 +315,12 @@ describe('guessing codes', () => {
 
   it('a sign-in code cannot be spent as a password-reset code', async () => {
     const { user, code } = await loginCode();
-    const res = await call('otp-verify', null, { purpose: 'reset', email: user.email, code });
+    const res = await call('otp-verify', null, {
+      purpose: 'reset',
+      email: user.email,
+      request_id: crypto.randomUUID(),
+      code,
+    });
     expect((await errorOf(res))['code']).toBe('OTP_INVALID');
   });
 
@@ -404,7 +409,11 @@ describe('findings from the independent review', () => {
   it('wrong guesses from another network do not lock the owner out of the reset page', async () => {
     const user = await createConfirmedUser();
     const attempt = (network: string) =>
-      anonymous('otp-verify', { purpose: 'reset', email: user.email, code: '000000' }, network);
+      anonymous(
+        'otp-verify',
+        { purpose: 'reset', email: user.email, request_id: crypto.randomUUID(), code: '000000' },
+        network,
+      );
     const theirs: number[] = [];
     for (let i = 0; i < 12; i++) theirs.push((await attempt('198.51.100.7')).status);
     expect(theirs).toContain(429);

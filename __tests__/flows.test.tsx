@@ -4,11 +4,31 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 import { AccessibilityInfo } from 'react-native';
 
 import { pendingSignup } from '@/features/auth/common';
-import { CODE, createFakeSupabase, PASSWORD } from '@/test/fakeSupabase';
+import { CODE, createFakeSupabase, PASSWORD, REQUEST_ID } from '@/test/fakeSupabase';
 
 let mockFake = createFakeSupabase();
 jest.mock('@/lib/supabase', () => ({ getSupabase: () => mockFake.client }));
 jest.mock('@/lib/env', () => ({ publicEnv: { url: 'http://localhost', anonKey: 'k' } }));
+// Off unless a test turns it on; the widget is a button that hands over the next token.
+let mockCaptcha: { siteKey: string; baseUrl: string } | null = null;
+let mockTokens = 0;
+jest.mock('@/features/captcha/config', () => ({
+  get captchaConfig() {
+    return mockCaptcha;
+  },
+}));
+jest.mock('@/features/captcha/Captcha', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { Pressable, Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    CaptchaWidget: ({ onToken }: { onToken: (t: string) => void }) =>
+      React.createElement(
+        Pressable,
+        { accessibilityRole: 'button', onPress: () => onToken(`token-${++mockTokens}`) },
+        React.createElement(Text, null, 'Solve check'),
+      ),
+  };
+});
 jest.mock('expo-screen-capture', () => ({
   preventScreenCaptureAsync: jest.fn(() => Promise.resolve()),
   allowScreenCaptureAsync: jest.fn(() => Promise.resolve()),
@@ -27,6 +47,8 @@ jest.setTimeout(60_000);
 
 beforeEach(() => {
   mockFake = createFakeSupabase();
+  mockCaptcha = null;
+  mockTokens = 0;
   pendingSignup.clear();
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
 });
@@ -150,6 +172,7 @@ describe('sign up (F-02)', () => {
     // Home is not stacked twice: there is nothing to go back to
     expect(router.canGoBack()).toBe(false);
     expect(mockFake.state.calls.find((c) => c.name === 'otp-verify')!.body).toMatchObject({
+      request_id: REQUEST_ID,
       display_name: 'Meena',
       consent: { terms: '1.0', privacy: '1.0' },
     });
@@ -177,6 +200,85 @@ describe('forgot password (F-04)', () => {
       await screen.findByText('Password changed. Log in with your new password.'),
     ).toBeOnTheScreen();
     expect(mockFake.state.password).toBe('another long password');
+  });
+});
+
+describe('with CAPTCHA switched on (AUTH-26)', () => {
+  beforeEach(() => {
+    mockCaptcha = { siteKey: 'key', baseUrl: 'http://localhost' };
+    mockFake.state.captchaOn = true;
+  });
+  const button = (name: string) => screen.getByRole('button', { name });
+
+  it('log in waits for the check, sends the token and asks for a new one after a failure', async () => {
+    await renderRouter('./app', { initialUrl: '/login' });
+    await type('Email', 'ravi@example.com');
+    await type('Password', 'wrong password entry');
+    expect(button('Log in')).toBeDisabled();
+    await press('Solve check');
+    await press('Log in');
+    expect(await screen.findByText("That email or password isn't right.")).toBeOnTheScreen();
+    expect(button('Log in')).toBeDisabled();
+    await type('Password', PASSWORD);
+    await press('Solve check');
+    await press('Log in');
+    expect(await screen.findByText(/We emailed a 6-digit code/)).toBeOnTheScreen();
+    expect(mockFake.state.signInCaptcha).toEqual(['token-1', 'token-2']);
+  });
+
+  it('sign-up uses one token to ask for the code and another to sign in', async () => {
+    await renderRouter('./app', { initialUrl: '/signup' });
+    await type('Your name', 'Meena');
+    await type('Email', 'meena@example.com');
+    await type('Password', 'a long enough password');
+    await type('Confirm password', 'a long enough password');
+    await fireEvent.press(
+      screen.getByRole('checkbox', { name: 'I agree to the Terms and Privacy Policy' }),
+    );
+    expect(button('Create account')).toBeDisabled();
+    await press('Solve check');
+    await press('Create account');
+    await type('6-digit code', CODE);
+    expect(button('Verify')).toBeDisabled();
+    await press('Solve check');
+    await press('Verify');
+    expect(await screen.findByRole('header', { name: 'Set up your profile' })).toBeOnTheScreen();
+    expect(mockFake.state.calls[0]!.body).toMatchObject({ captcha_token: 'token-1' });
+    expect(mockFake.state.signInCaptcha).toEqual(['token-2']);
+  });
+
+  it('if the sign-in after sign-up is refused, says the account is ready and goes to log in', async () => {
+    mockCaptcha = null; // the app has no key but the server insists
+    const view = await renderRouter('./app', { initialUrl: '/signup' });
+    await type('Your name', 'Meena');
+    await type('Email', 'meena@example.com');
+    await type('Password', 'a long enough password');
+    await type('Confirm password', 'a long enough password');
+    await fireEvent.press(
+      screen.getByRole('checkbox', { name: 'I agree to the Terms and Privacy Policy' }),
+    );
+    await press('Create account');
+    await enterCode(CODE);
+    expect(await screen.findByText('Your account is ready. Log in to continue.')).toBeOnTheScreen();
+    expect(view.getPathname()).toBe('/login');
+  });
+
+  it('reset needs a token to send or resend the code, not to check it', async () => {
+    await renderRouter('./app', { initialUrl: '/forgot' });
+    await type('Email', 'ravi@example.com');
+    expect(button('Send code')).toBeDisabled();
+    await press('Solve check');
+    await press('Send code');
+    await screen.findByRole('button', { name: /Resend in/ });
+    await wait(61_000);
+    expect(button('Resend code')).toBeDisabled();
+    await press('Solve check');
+    await press('Resend code');
+    await enterCode(CODE);
+    expect(await screen.findByLabelText('New password')).toBeOnTheScreen();
+    const sends = mockFake.state.calls.filter((c) => c.name === 'otp-send');
+    expect(sends.map((c) => c.body.captcha_token)).toEqual(['token-1', 'token-2']);
+    expect(sends.map((c) => c.body.request_id)).toEqual([undefined, REQUEST_ID]);
   });
 });
 

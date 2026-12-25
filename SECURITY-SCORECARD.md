@@ -48,7 +48,7 @@ Open Critical/High findings: **0** (F-008 fixed; F-009 Medium open; no VAPT yet)
 | AUTH-23 | Account deletion: password + fresh OTP (D-007: end-to-end in P5) | P5-05 | WIP | code level proven (auth-suite AUTH-22/23, D-007); end to end in P5 |
 | AUTH-24 | OTP email: no code link, device/time/IP-region; SPF/DKIM/DMARC (DNS part BLOCKED-HUMAN) | P1-11, P6-11 | WIP | content tests pass; SPF/DKIM/DMARC need a real domain (P6-11) |
 | AUTH-25 | SMTP failure: retry UX, no code leaked, alert fired | P1-10/37 | WIP | server side tested (502, no code, challenge retired); client retry UX and alerting pending |
-| AUTH-26 | CAPTCHA required after 3 failures; invalid token rejected server-side | P1-29/37 | BLOCKED-HUMAN | needs Turnstile keys and a domain (P1-H1) |
+| AUTH-26 | CAPTCHA required after 3 failures; invalid token rejected server-side | P1-29/37 | BLOCKED-HUMAN | built, on every log-in rather than after 3 failures (D-040); captcha_test.ts, otp-send public_test.ts, flows.test.tsx. Needs real keys and a check against a CAPTCHA-enabled Auth server (P1-H1) |
 | AUTH-27 | Session absolute/idle timeouts enforced | P1-37 | WIP | enforced locally (auth-suite AUTH-27); hosted needs Pro plan (D-031) |
 | AUTH-28 | Device clock ±1 day: OTP/tokens validated server-side only | P1-37 | PASS | flows.test.tsx AUTH-28: device clock +1 day changes nothing server side; expiry is checked in the database (050 pgTAP) |
 
@@ -109,7 +109,7 @@ Open Critical/High findings: **0** (F-008 fixed; F-009 Medium open; no VAPT yet)
 | M-11 | Biometric app lock (optional) with screen-lock fallback | P5-17 | TODO | |
 | M-12 | Root/emulator signals logged | P5-17 | TODO | |
 | M-13 | OTP input never reads clipboard automatically | P1-18 | PASS | components.test.tsx: code field has autofill off and the app never reads the clipboard |
-| M-14 | No WebView (see D-008) | P5-16 | TODO | |
+| M-14 | No WebView (see D-008) | P5-16 | WIP | one exception, the Turnstile box (D-040): captcha.test.tsx checks what it loads and where it may go |
 
 ## PRIV — Privacy (07 §12)
 | ID | Control | Task | Status | Evidence |

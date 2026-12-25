@@ -49,13 +49,21 @@ export async function call<T>(
 const Ok = z.object({ ok: z.literal(true) });
 const Verified = Ok.extend({ device_token: z.string().optional() });
 const ResetGrant = Ok.extend({ reset_token: z.string() });
+// The emailed code only answers to the request that asked for it.
+const Sent = Ok.extend({ request_id: z.uuid() });
 
 export async function signInWithPassword(
   email: string,
   password: string,
+  captchaToken?: string,
 ): Promise<Result<{ userId: string }>> {
   try {
-    const { data, error } = await getSupabase().auth.signInWithPassword({ email, password });
+    const { data, error } = await getSupabase().auth.signInWithPassword({
+      email,
+      password,
+      ...(captchaToken && { options: { captchaToken } }),
+    });
+    if (error?.code === 'captcha_failed') return { ok: false, code: 'CAPTCHA_FAILED' };
     if (error) return { ok: false, code: error.status ? 'INVALID_LOGIN' : 'NETWORK' };
     return { ok: true, data: { userId: data.user.id } };
   } catch {
@@ -69,8 +77,23 @@ export async function refreshSession(): Promise<void> {
 }
 
 export const sendLoginCode = () => call('otp-send', { purpose: 'login' }, Ok);
-export const sendPublicCode = (purpose: 'signup' | 'reset', email: string) =>
-  call('otp-send', { purpose, email }, Ok);
+export const sendPublicCode = (
+  purpose: 'signup' | 'reset',
+  email: string,
+  captchaToken?: string,
+  /** On a resend, the id from the first request, so the earlier code is not stranded. */
+  requestId?: string,
+) =>
+  call(
+    'otp-send',
+    {
+      purpose,
+      email,
+      ...(captchaToken && { captcha_token: captchaToken }),
+      ...(requestId && { request_id: requestId }),
+    },
+    Sent,
+  );
 
 export async function verifyLoginCode(
   userId: string,
@@ -106,6 +129,8 @@ export type Consent = { terms: string; privacy: string };
 
 export async function completeSignup(input: {
   email: string;
+  requestId: string;
+  captchaToken?: string;
   code: string;
   password: string;
   displayName: string;
@@ -116,6 +141,7 @@ export async function completeSignup(input: {
     {
       purpose: 'signup',
       email: input.email,
+      request_id: input.requestId,
       code: input.code,
       password: input.password,
       display_name: input.displayName,
@@ -124,8 +150,9 @@ export async function completeSignup(input: {
     Verified,
   );
   if (!verified.ok) return verified;
-  const signedIn = await signInWithPassword(input.email, input.password);
-  if (!signedIn.ok) return signedIn;
+  const signedIn = await signInWithPassword(input.email, input.password, input.captchaToken);
+  // The account exists and the code is spent: trying the code again cannot work.
+  if (!signedIn.ok) return { ok: false, code: 'SIGNED_UP_LOG_IN' };
   // One-time grant from sign-up, so no second email is needed. If it fails the guard asks for a code.
   if (verified.data.device_token) {
     await deviceToken.save(signedIn.data.userId, verified.data.device_token);
@@ -135,8 +162,8 @@ export async function completeSignup(input: {
   return verified;
 }
 
-export const verifyResetCode = (email: string, code: string) =>
-  call('otp-verify', { purpose: 'reset', email, code }, ResetGrant);
+export const verifyResetCode = (email: string, code: string, requestId: string) =>
+  call('otp-verify', { purpose: 'reset', email, request_id: requestId, code }, ResetGrant);
 
 export const resetPassword = (email: string, resetToken: string, password: string) =>
   call('password-reset', { email, reset_token: resetToken, password }, Ok);

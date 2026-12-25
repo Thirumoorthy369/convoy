@@ -26,12 +26,14 @@ it('sign-up: code, password and consent, then a password sign-in is verified wit
   const { email, password } = newCredentials();
   const sent = await call('otp-send', null, { purpose: 'signup', email });
   expect(sent.status).toBe(202);
+  const { request_id } = (await sent.json()) as { request_id: string };
   const code = codeIn(await mailFor(email));
   expect(await canSignIn(email, password)).toBe(false);
 
   const verified = await call('otp-verify', null, {
     purpose: 'signup',
     email,
+    request_id,
     code,
     password,
     display_name: 'Ravi',
@@ -61,7 +63,9 @@ it('AUTH-02: signing up with a registered email looks the same and only notifies
   const user = await createConfirmedUser();
   const fresh = await call('otp-send', null, { purpose: 'signup', email: newCredentials().email });
   const taken = await call('otp-send', null, { purpose: 'signup', email: user.email });
-  expect([taken.status, await taken.text()]).toEqual([fresh.status, await fresh.text()]);
+  // the request id is random for every caller; everything else must match
+  const shape = async (r: Response) => (await r.text()).replace(/[0-9a-f-]{36}/, '<id>');
+  expect([taken.status, await shape(taken)]).toEqual([fresh.status, await shape(fresh)]);
   const notice = await mailFor(user.email, 'Someone tried to sign up with your email');
   expect(notice.Text).not.toMatch(/\b[0-9]{6}\b/);
   expect(await canSignIn(user.email, user.password)).toBe(true);
@@ -74,9 +78,27 @@ it('AUTH-16: password reset needs the emailed code, signs out every session and 
     .from('session_2fa')
     .insert({ session_id: claimsOf(token)['session_id'], user_id: user.id });
 
-  expect((await call('otp-send', null, { purpose: 'reset', email: user.email })).status).toBe(202);
+  const sent = await call('otp-send', null, { purpose: 'reset', email: user.email });
+  expect(sent.status).toBe(202);
+  const { request_id } = (await sent.json()) as { request_id: string };
   const code = codeIn(await mailFor(user.email));
-  const verified = await call('otp-verify', null, { purpose: 'reset', email: user.email, code });
+
+  // F-014: guessing without the request id gets nowhere and costs the owner nothing
+  for (let i = 0; i < 6; i++) {
+    const guess = await call('otp-verify', null, {
+      purpose: 'reset',
+      email: user.email,
+      request_id: crypto.randomUUID(),
+      code: code === '000000' ? '000001' : '000000',
+    });
+    expect((await errorOf(guess))['code']).toBe('OTP_INVALID');
+  }
+  const verified = await call('otp-verify', null, {
+    purpose: 'reset',
+    email: user.email,
+    request_id,
+    code,
+  });
   const { reset_token } = (await verified.json()) as { reset_token: string };
 
   // a live reset grant does not let another session change the password directly

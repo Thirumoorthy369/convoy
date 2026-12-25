@@ -13,6 +13,7 @@ import { Button } from '@/components/Button';
 import { PasswordStrength } from '@/components/PasswordStrength';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
+import { useCaptcha } from '@/features/captcha/useCaptcha';
 import { t } from '@/i18n';
 import { maskEmail, passwordProblem, validateEmail } from '@/lib/validators';
 
@@ -27,7 +28,10 @@ function Title({ title, subtitle }: { title: string; subtitle?: string }) {
   );
 }
 
-function EmailStep({ onSent }: { onSent: (email: string) => void }) {
+type Sent = { email: string; requestId: string };
+
+function EmailStep({ onSent }: { onSent: (sent: Sent) => void }) {
+  const captcha = useCaptcha();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,9 +40,10 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
     const address = validateEmail(email);
     if (!address) return setError(t('error.email'));
     setBusy(true);
-    const result = await sendPublicCode('reset', address);
+    const result = await sendPublicCode('reset', address, captcha.token);
+    captcha.reset();
     setBusy(false);
-    if (result.ok) onSent(address);
+    if (result.ok) onSent({ email: address, requestId: result.data.request_id });
     else setError(errorText(result));
   }
 
@@ -55,7 +60,8 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
         autoCorrect={false}
         autoComplete="email"
       />
-      <Button label={t('forgot.send')} loading={busy} onPress={send} />
+      {captcha.widget}
+      <Button label={t('forgot.send')} loading={busy} disabled={!captcha.ready} onPress={send} />
     </>
   );
 }
@@ -113,22 +119,25 @@ function PasswordStep({
 
 export function ForgotScreen() {
   useSecureScreen();
-  const [step, setStep] = useState<{ email: string; token?: string } | null>(null);
+  const [step, setStep] = useState<(Sent & { token?: string }) | null>(null);
+  const captcha = useCaptcha();
 
   return (
     <Screen back>
-      {!step ? <EmailStep onSent={(email) => setStep({ email })} /> : null}
+      {!step ? <EmailStep onSent={setStep} /> : null}
       {step && !step.token ? (
         <CodeStep
           subtitle={t('otp.sentIfAccount', { email: maskEmail(step.email) })}
           onSubmit={async (code) => {
-            const result = await verifyResetCode(step.email, code);
+            const result = await verifyResetCode(step.email, code, step.requestId);
             if (!result.ok) return result;
-            setStep({ email: step.email, token: result.data.reset_token });
+            setStep({ ...step, token: result.data.reset_token });
             return null;
           }}
+          captcha={captcha}
           onResend={async () => {
-            const result = await sendPublicCode('reset', step.email);
+            const { email, requestId } = step;
+            const result = await sendPublicCode('reset', email, captcha.token, requestId);
             return result.ok ? null : result;
           }}
         />

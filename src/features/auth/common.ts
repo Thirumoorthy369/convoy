@@ -18,6 +18,8 @@ export function errorText(failure: Failure): string {
       return failure.attemptsLeft
         ? t('otp.attemptsLeft', { count: failure.attemptsLeft })
         : t('error.code');
+    case 'CAPTCHA_FAILED':
+      return t('error.captcha');
     case 'VALIDATION_FAILED':
       return failure.message ?? t('error.generic');
     default:
@@ -54,7 +56,12 @@ export function useSecureScreen(): void {
   }, []);
 }
 
-export type PendingSignup = { email: string; password: string; displayName: string };
+export type PendingSignup = {
+  email: string;
+  password: string;
+  displayName: string;
+  requestId: string;
+};
 
 // Held in memory only: never in route params or storage, where a password could be read back.
 let pending: PendingSignup | null = null;

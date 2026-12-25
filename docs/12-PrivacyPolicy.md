@@ -40,7 +40,7 @@ Contract (providing the service), consent (location, notifications, optional fea
 
 ## 7. Who we share data with
 - **Other trip members** — as described above.
-- **Service providers (processors)** acting on our instructions: hosting and database/authentication ([Supabase]), email delivery ([SMTP provider]), push notifications ([Expo / Google Firebase Cloud Messaging]), crash reporting ([Sentry]), and map tiles ([tile provider] — your device requests map images; avoid sending your identity).
+- **Service providers (processors)** acting on our instructions: hosting and database/authentication ([Supabase]), email delivery ([SMTP provider]), push notifications ([Expo / Google Firebase Cloud Messaging]), crash reporting ([Sentry]), bot protection (Cloudflare Turnstile — on the log-in, sign-up and password-reset screens it receives your IP address and details of your device or browser), and map tiles ([tile provider] — your device requests map images; avoid sending your identity).
 - **Legal/safety**: if required by law or to protect rights and safety.
 No sale of data. No advertising partners.
 

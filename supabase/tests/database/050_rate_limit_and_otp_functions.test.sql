@@ -8,8 +8,8 @@ select ok(not has_function_privilege(r, f, 'execute'), r || ' cannot execute ' |
   from unnest(array['anon', 'authenticated']) r,
        unnest(array[
          'public.rate_limit_hit(text,integer,integer)',
-         'public.otp_create_challenge(uuid,uuid,text,bytea,inet)',
-         'public.otp_register_attempt(uuid,text)',
+         'public.otp_create_challenge(uuid,uuid,text,bytea,inet,uuid)',
+         'public.otp_register_attempt(uuid,text,uuid)',
          'public.otp_consume(uuid)',
          'public.otp_lock(uuid)']) f;
 
